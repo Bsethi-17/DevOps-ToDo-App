@@ -1,0 +1,20 @@
+frontend:
+  image:
+    repository: devops-todo-frontend
+    tag: local
+    pullPolicy: IfNotPresent
+backend:
+  image:
+    repository: devops-todo-backend
+    tag: local
+    pullPolicy: IfNotPresent
+# For private registry images, list Secrets in the release namespace.
+imagePullSecrets: []
+postgres:
+  image: postgres:17
+  existingSecret: postgres-credentials
+  passwordKey: password
+  storage:
+    size: 1Gi
+    # Empty uses the cluster's default storage class.
+    storageClass: ""
