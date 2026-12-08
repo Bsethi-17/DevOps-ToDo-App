@@ -9,7 +9,7 @@ pipeline {
 
     parameters {
         string(name: 'REGISTRY_PREFIX', defaultValue: '', trim: true,
-               description: 'Registry host and repository prefix, for example docker.io/my-account. Leave empty for CI only.')
+               description: 'Full image repository, for example docker.io/barsha17/todo-app. Leave empty for CI only.')
         booleanParam(name: 'DEPLOY', defaultValue: false,
                      description: 'Deploy the published images using Helm.')
         booleanParam(name: 'CLEANUP', defaultValue: false,
@@ -41,7 +41,7 @@ pipeline {
                         error('Deployment requires REGISTRY_PREFIX.')
                     }
                     if (!params.CLEANUP && params.REGISTRY_PREFIX && !(params.REGISTRY_PREFIX ==~ /[a-z0-9.-]+(:[0-9]+)?\/[a-z0-9][a-z0-9._\/-]*/)) {
-                        error('REGISTRY_PREFIX must contain a registry host and lowercase repository prefix.')
+                        error('REGISTRY_PREFIX must contain a registry host and lowercase repository path, without a tag.')
                     }
                 }
             }
@@ -128,8 +128,9 @@ pipeline {
                             docker login "${REGISTRY_PREFIX%%/*}" --username "$REGISTRY_USER" --password-stdin
                         for service in backend frontend; do
                             image="devops-todo-$service:$IMAGE_TAG"
-                            docker tag "$image" "$REGISTRY_PREFIX/$image"
-                            docker push "$REGISTRY_PREFIX/$image"
+                            published_image="$REGISTRY_PREFIX:$service-$IMAGE_TAG"
+                            docker tag "$image" "$published_image"
+                            docker push "$published_image"
                         done
                     '''
                 }
@@ -139,7 +140,10 @@ pipeline {
         stage('Deploy with Helm') {
             when { expression { params.DEPLOY } }
             steps {
-                withCredentials([file(credentialsId: 'ubuntu-kubeconfig', variable: 'KUBECONFIG')]) {
+                withCredentials([
+                    file(credentialsId: 'ubuntu-kubeconfig', variable: 'KUBECONFIG'),
+                    usernamePassword(credentialsId: 'docker-registry-pull', usernameVariable: 'REGISTRY_PULL_USER', passwordVariable: 'REGISTRY_PULL_TOKEN')
+                ]) {
                     sh '''
                         set +x
                         set -eu
@@ -151,6 +155,17 @@ pipeline {
                         if [ -z "$namespace" ]; then
                             kube create namespace "$KUBE_NAMESPACE"
                         fi
+
+                        registry_host=${REGISTRY_PREFIX%%/*}
+                        if [ "$registry_host" = docker.io ]; then
+                            registry_host=https://index.docker.io/v1/
+                        fi
+                        registry_auth=$(printf '%s' "$REGISTRY_PULL_USER:$REGISTRY_PULL_TOKEN" | openssl base64 -A)
+                        printf '{"auths":{"%s":{"auth":"%s"}}}' "$registry_host" "$registry_auth" |
+                            kube create secret generic dockerhub-pull --type=kubernetes.io/dockerconfigjson \
+                                --from-file=.dockerconfigjson=/dev/stdin --dry-run=client -o yaml |
+                            kube apply --server-side --force-conflicts --field-manager=jenkins -f -
+                        unset registry_auth REGISTRY_PULL_USER REGISTRY_PULL_TOKEN
 
                         secret=$(kube get secret postgres-credentials --ignore-not-found -o name)
                         if [ -z "$secret" ]; then
@@ -170,12 +185,13 @@ pipeline {
                             set -- "$@" --values "$HELM_VALUES_FILE"
                         fi
                         helm upgrade --install "$@" --wait --timeout 4m \
+                            --set-string registryPullSecret=dockerhub-pull \
                             --set-string postgres.existingSecret=postgres-credentials \
                             --set-string postgres.passwordKey=password \
-                            --set-string "backend.image.repository=$REGISTRY_PREFIX/devops-todo-backend" \
-                            --set-string "frontend.image.repository=$REGISTRY_PREFIX/devops-todo-frontend" \
-                            --set-string "backend.image.tag=$IMAGE_TAG" \
-                            --set-string "frontend.image.tag=$IMAGE_TAG"
+                            --set-string "backend.image.repository=$REGISTRY_PREFIX" \
+                            --set-string "frontend.image.repository=$REGISTRY_PREFIX" \
+                            --set-string "backend.image.tag=backend-$IMAGE_TAG" \
+                            --set-string "frontend.image.tag=frontend-$IMAGE_TAG"
                     '''
                 }
             }

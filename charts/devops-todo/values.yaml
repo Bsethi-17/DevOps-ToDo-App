@@ -10,6 +10,8 @@ backend:
     pullPolicy: IfNotPresent
 # For private registry images, list Secrets in the release namespace.
 imagePullSecrets: []
+# Jenkins sets this to the registry Secret it manages in the release namespace.
+registryPullSecret: ""
 postgres:
   image: postgres:17
   existingSecret: postgres-credentials
