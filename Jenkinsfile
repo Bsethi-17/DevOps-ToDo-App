@@ -20,8 +20,6 @@ pipeline {
                description: 'Target context in the Jenkins kubeconfig. Required for deployment or cleanup.')
         string(name: 'KUBE_NAMESPACE', defaultValue: 'devops-todo-helm', trim: true,
                description: 'Target namespace. Created on first deployment if missing.')
-        string(name: 'HELM_VALUES_FILE', defaultValue: '', trim: true,
-               description: 'Optional path to an environment values file in the checkout.')
     }
 
     stages {
@@ -181,9 +179,6 @@ pipeline {
                         fi
 
                         set -- todo charts/devops-todo --kube-context "$KUBE_CONTEXT" --namespace "$KUBE_NAMESPACE"
-                        if [ -n "$HELM_VALUES_FILE" ]; then
-                            set -- "$@" --values "$HELM_VALUES_FILE"
-                        fi
                         helm upgrade --install "$@" --wait --timeout 4m \
                             --set-string registryPullSecret=dockerhub-pull \
                             --set-string postgres.existingSecret=postgres-credentials \
