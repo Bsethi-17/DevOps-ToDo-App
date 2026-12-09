@@ -6,14 +6,14 @@ which stores tasks in PostgreSQL.
 
 ## Start here
 
-1. [Install the tools](install-tools.md) on Ubuntu WSL or Ubuntu.
-2. [Check the tools and start Minikube and Jenkins](pre-requisites.md).
+1. [Install the tools](docs/install-tools.md) on Ubuntu WSL or Ubuntu.
+2. [Check the tools and start Minikube and Jenkins](docs/pre-requisites.md).
 3. Pick a workflow:
-   - [Run manually](run-manually.md) to start Flask locally and use PostgreSQL in Docker.
-   - [Run on Minikube](run-minikube.md) to deploy the three services with Helm.
-   - [Run Jenkins](jenkins.md) to automate testing, builds, and optional publishing and deployment.
+   - [Run manually](docs/run-manually.md) to start Flask locally and use PostgreSQL in Docker.
+   - [Run on Minikube](docs/run-minikube.md) to deploy the three services with Helm.
+   - [Run Jenkins](docs/jenkins.md) to automate testing, builds, and optional publishing and deployment.
 
-## Repository layout
+## Repository layouts
 
 | Path | Purpose |
 | --- | --- |
