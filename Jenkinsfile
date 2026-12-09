@@ -16,8 +16,6 @@ pipeline {
                      description: 'Uninstall the todo Helm release. Keep the database unless RESET_DATABASE is selected.')
         booleanParam(name: 'RESET_DATABASE', defaultValue: false,
                      description: 'Permanently delete saved tasks by removing the PostgreSQL PVC and Secret. Requires CLEANUP.')
-        string(name: 'KUBE_CONTEXT', defaultValue: '', trim: true,
-               description: 'Target context in the Jenkins kubeconfig. Required for deployment or cleanup.')
         string(name: 'KUBE_NAMESPACE', defaultValue: 'devops-todo-helm', trim: true,
                description: 'Target namespace. Created on first deployment if missing.')
     }
@@ -32,8 +30,8 @@ pipeline {
                     if (params.DEPLOY && params.CLEANUP) {
                         error('Select either DEPLOY or CLEANUP for this run.')
                     }
-                    if ((params.DEPLOY || params.CLEANUP) && (!params.KUBE_CONTEXT || !params.KUBE_NAMESPACE)) {
-                        error('Deployment and cleanup require KUBE_CONTEXT and KUBE_NAMESPACE.')
+                    if ((params.DEPLOY || params.CLEANUP) && !params.KUBE_NAMESPACE) {
+                        error('Deployment and cleanup require KUBE_NAMESPACE.')
                     }
                     if (params.DEPLOY && !params.REGISTRY_PREFIX) {
                         error('Deployment requires REGISTRY_PREFIX.')
@@ -146,7 +144,7 @@ pipeline {
                         set +x
                         set -eu
                         kube() {
-                            kubectl --context "$KUBE_CONTEXT" --namespace "$KUBE_NAMESPACE" "$@"
+                            kubectl --namespace "$KUBE_NAMESPACE" "$@"
                         }
 
                         namespace=$(kube get namespace "$KUBE_NAMESPACE" --ignore-not-found -o name)
@@ -178,7 +176,7 @@ pipeline {
                             unset password
                         fi
 
-                        set -- todo charts/devops-todo --kube-context "$KUBE_CONTEXT" --namespace "$KUBE_NAMESPACE"
+                        set -- todo charts/devops-todo --namespace "$KUBE_NAMESPACE"
                         helm upgrade --install "$@" --wait --timeout 4m \
                             --set-string registryPullSecret=dockerhub-pull \
                             --set-string postgres.existingSecret=postgres-credentials \
@@ -197,7 +195,7 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: 'ubuntu-kubeconfig', variable: 'KUBECONFIG')]) {
                     sh '''
-                        helm uninstall todo --kube-context "$KUBE_CONTEXT" --namespace "$KUBE_NAMESPACE" \
+                        helm uninstall todo --namespace "$KUBE_NAMESPACE" \
                             --ignore-not-found --cascade foreground --wait --timeout 4m
                     '''
                 }
@@ -211,10 +209,11 @@ pipeline {
                     sh '''
                         set -eu
                         kube() {
-                            kubectl --context "$KUBE_CONTEXT" --namespace "$KUBE_NAMESPACE" "$@"
+                            kubectl --namespace "$KUBE_NAMESPACE" "$@"
                         }
                         kube delete pvc todo-postgres-data --ignore-not-found --wait=true --timeout=4m
                         kube delete secret postgres-credentials --ignore-not-found --wait=true --timeout=1m
+                        kube delete secret dockerhub-pull --ignore-not-found --wait=true --timeout=1m
                     '''
                 }
             }
