@@ -40,7 +40,7 @@ spec:
                   name: {{ .Values.postgres.existingSecret | quote }}
                   key: {{ .Values.postgres.passwordKey | quote }}
             - name: DATABASE_URL
-              value: {{ printf "postgresql://postgres@%s-postgres:5432/todo" .Release.Name | quote }}
+              value: {{ printf "postgresql://postgres:$(PGPASSWORD)@%s-postgres:5432/todo" .Release.Name | quote }}
           readinessProbe:
             httpGet:
               path: /readyz
