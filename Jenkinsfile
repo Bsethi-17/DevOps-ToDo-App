@@ -13,7 +13,9 @@ pipeline {
         booleanParam(name: 'DEPLOY', defaultValue: false,
                      description: 'Deploy the published images using Helm.')
         booleanParam(name: 'CLEANUP', defaultValue: false,
-                     description: 'Uninstall the todo Helm release. Keep the database unless RESET_DATABASE is selected.')
+                     description: 'Uninstall the todo Helm release.')
+        booleanParam(name: 'DELETE_NAMESPACE', defaultValue: false,
+                     description: 'Delete the namespace to reset database')
         string(name: 'KUBE_NAMESPACE', defaultValue: 'devops-todo-helm', trim: true,
                description: 'Target namespace. Created on first deployment if missing.')
     }
@@ -197,8 +199,8 @@ pipeline {
             }
         }
 
-        stage('Delete namespace during cleanup') {
-            when { expression { params.CLEANUP } }
+        stage('Delete namespace to RESET Database') {
+            when { expression { params.DELETE_NAMESPACE } }
             steps {
                 withCredentials([file(credentialsId: 'ubuntu-kubeconfig', variable: 'KUBECONFIG')]) {
                     sh '''
