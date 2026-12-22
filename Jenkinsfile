@@ -14,8 +14,6 @@ pipeline {
                      description: 'Deploy the published images using Helm.')
         booleanParam(name: 'CLEANUP', defaultValue: false,
                      description: 'Uninstall the todo Helm release. Keep the database unless RESET_DATABASE is selected.')
-        booleanParam(name: 'RESET_DATABASE', defaultValue: false,
-                     description: 'Permanently delete saved tasks by removing the PostgreSQL PVC and Secret. Requires CLEANUP.')
         string(name: 'KUBE_NAMESPACE', defaultValue: 'devops-todo-helm', trim: true,
                description: 'Target namespace. Created on first deployment if missing.')
     }
@@ -24,9 +22,6 @@ pipeline {
         stage('Validate parameters') {
             steps {
                 script {
-                    if (params.RESET_DATABASE && !params.CLEANUP) {
-                        error('RESET_DATABASE requires CLEANUP.')
-                    }
                     if (params.DEPLOY && params.CLEANUP) {
                         error('Select either DEPLOY or CLEANUP for this run.')
                     }
@@ -202,18 +197,13 @@ pipeline {
             }
         }
 
-        stage('Reset database') {
-            when { expression { params.CLEANUP && params.RESET_DATABASE } }
+        stage('Delete namespace during cleanup') {
+            when { expression { params.CLEANUP } }
             steps {
                 withCredentials([file(credentialsId: 'ubuntu-kubeconfig', variable: 'KUBECONFIG')]) {
                     sh '''
                         set -eu
-                        kube() {
-                            kubectl --namespace "$KUBE_NAMESPACE" "$@"
-                        }
-                        kube delete pvc todo-postgres-data --ignore-not-found --wait=true --timeout=4m
-                        kube delete secret postgres-credentials --ignore-not-found --wait=true --timeout=1m
-                        kube delete secret dockerhub-pull --ignore-not-found --wait=true --timeout=1m
+                        kubectl delete namespace "$KUBE_NAMESPACE" --ignore-not-found --wait=true --timeout=4m
                     '''
                 }
             }
